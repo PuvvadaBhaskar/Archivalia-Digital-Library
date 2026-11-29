@@ -1,0 +1,122 @@
+
+services:
+
+  mysql:
+    image: mysql:8.4
+    container_name: archivalia-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?required}
+      MYSQL_DATABASE: sosbackend
+      MYSQL_USER: archivalia
+      MYSQL_PASSWORD: ${DB_PASSWORD:?required}
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+  eureka-server:
+    build: ./Eureka-server
+    container_name: archivalia-eureka
+    restart: unless-stopped
+    environment:
+      EUREKA_INSTANCE_HOSTNAME: eureka-server
+      JAVA_TOOL_OPTIONS: "-Xms128m -Xmx512m"
+
+  auth-service:
+    build: ./auth-service
+    container_name: archivalia-auth
+    restart: unless-stopped
+    environment:
+      DB_URL: jdbc:mysql://mysql:3306/sosbackend
+      DB_USERNAME: archivalia
+      DB_PASSWORD: ${DB_PASSWORD:?required}
+      EUREKA_URL: http://eureka-server:8761/eureka/
+      JWT_SECRET: ${JWT_SECRET:?required}
+      ADMIN_USERNAME: libraryadmin
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?required}
+      JAVA_TOOL_OPTIONS: "-Xms128m -Xmx512m"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      eureka-server:
+        condition: service_started
+
+  book-service:
+    build: ./book-service
+    container_name: archivalia-book
+    restart: unless-stopped
+    environment:
+      DB_URL: jdbc:mysql://mysql:3306/sosbackend
+      DB_USERNAME: archivalia
+      DB_PASSWORD: ${DB_PASSWORD:?required}
+      EUREKA_URL: http://eureka-server:8761/eureka/
+      GATEWAY_SECRET: ${GATEWAY_SECRET:?required}
+      JAVA_TOOL_OPTIONS: "-Xms128m -Xmx512m"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      eureka-server:
+        condition: service_started
+
+  borrow-service:
+    build: ./borrow-service
+    container_name: archivalia-borrow
+    restart: unless-stopped
+    environment:
+      DB_URL: jdbc:mysql://mysql:3306/sosbackend
+      DB_USERNAME: archivalia
+      DB_PASSWORD: ${DB_PASSWORD:?required}
+      EUREKA_URL: http://eureka-server:8761/eureka/
+      GATEWAY_SECRET: ${GATEWAY_SECRET:?required}
+      JAVA_TOOL_OPTIONS: "-Xms128m -Xmx512m"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      eureka-server:
+        condition: service_started
+      book-service:
+        condition: service_started
+      fine-service:
+        condition: service_started
+
+  fine-service:
+    build: ./fine-service
+    container_name: archivalia-fine
+    restart: unless-stopped
+    environment:
+      DB_URL: jdbc:mysql://mysql:3306/sosbackend
+      DB_USERNAME: archivalia
+      DB_PASSWORD: ${DB_PASSWORD:?required}
+      EUREKA_URL: http://eureka-server:8761/eureka/
+      GATEWAY_SECRET: ${GATEWAY_SECRET:?required}
+      JAVA_TOOL_OPTIONS: "-Xms128m -Xmx512m"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      eureka-server:
+        condition: service_started
+
+  api-gateway:
+    build: ./archi-api-gateway
+    container_name: archivalia-gateway
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      EUREKA_URL: http://eureka-server:8761/eureka/
+      JWT_SECRET: ${JWT_SECRET:?required}
+      GATEWAY_SECRET: ${GATEWAY_SECRET:?required}
+      JAVA_TOOL_OPTIONS: "-Xms128m -Xmx512m"
+    depends_on:
+      - eureka-server
+      - auth-service
+      - book-service
+      - borrow-service
+      - fine-service
+
+volumes:
+  mysql-data:
